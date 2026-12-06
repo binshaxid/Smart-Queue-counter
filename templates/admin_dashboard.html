@@ -1,0 +1,377 @@
+{% extends "base.html" %}
+
+{% block title %}Administrator Dashboard – QueueFlow{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-lg-4 py-4">
+
+  <!-- Dashboard Header & Top Bar -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div>
+      <h2 class="fw-bold mb-1" style="color: var(--primary);">
+        <i class="bi bi-speedometer2 text-primary me-2"></i> Queue Control Dashboard
+      </h2>
+      <p class="text-muted small mb-0">Live token management, counter operations, and real-time waiting analytics</p>
+    </div>
+
+    <!-- Quick Actions Header Buttons -->
+    <div class="d-flex flex-wrap gap-2">
+      <!-- Admin Walk-in Token Button -->
+      <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#walkinTokenModal">
+        <i class="bi bi-plus-circle me-1"></i> Issue Walk-in Token
+      </button>
+
+      <!-- Category Management Link -->
+      <a href="{{ url_for('admin.categories_view') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-grid-3x3-gap me-1"></i> Manage Categories
+      </a>
+
+      <!-- Reset Queue Button -->
+      <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#resetQueueModal">
+        <i class="bi bi-arrow-counterclockwise me-1"></i> Reset Queue
+      </button>
+
+      <!-- Public Display Link -->
+      <a href="{{ url_for('queue.public_display') }}" target="_blank" class="btn btn-dark">
+        <i class="bi bi-tv me-1"></i> TV Screen <i class="bi bi-box-arrow-up-right small"></i>
+      </a>
+    </div>
+  </div>
+
+  <!-- 5 Primary Statistics Cards -->
+  <div class="row g-3 mb-4">
+    
+    <!-- 1. Total Generated Today -->
+    <div class="col-xl col-md-4 col-sm-6">
+      <div class="metric-card">
+        <div class="metric-icon-box bg-primary-subtle text-primary">
+          <i class="bi bi-ticket-perforated"></i>
+        </div>
+        <div>
+          <div class="metric-val" id="stat-total-tokens">{{ initial_stats.total_generated }}</div>
+          <div class="metric-lbl">Total Generated</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Currently Waiting -->
+    <div class="col-xl col-md-4 col-sm-6">
+      <div class="metric-card border-warning-subtle">
+        <div class="metric-icon-box bg-warning-subtle text-warning">
+          <i class="bi bi-hourglass-split"></i>
+        </div>
+        <div>
+          <div class="metric-val text-warning" id="stat-waiting-tokens">{{ initial_stats.currently_waiting }}</div>
+          <div class="metric-lbl">Currently Waiting</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Currently Serving -->
+    <div class="col-xl col-md-4 col-sm-6">
+      <div class="metric-card border-primary-subtle">
+        <div class="metric-icon-box bg-info-subtle text-primary">
+          <i class="bi bi-broadcast"></i>
+        </div>
+        <div>
+          <div class="metric-val text-primary" id="stat-serving-tokens">{{ initial_stats.currently_serving }}</div>
+          <div class="metric-lbl">Now Serving</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Successfully Completed -->
+    <div class="col-xl col-md-4 col-sm-6">
+      <div class="metric-card border-success-subtle">
+        <div class="metric-icon-box bg-success-subtle text-success">
+          <i class="bi bi-check2-circle"></i>
+        </div>
+        <div>
+          <div class="metric-val text-success" id="stat-completed-tokens">{{ initial_stats.successfully_completed }}</div>
+          <div class="metric-lbl">Completed</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. Skipped / Cancelled -->
+    <div class="col-xl col-md-4 col-sm-6">
+      <div class="metric-card border-danger-subtle">
+        <div class="metric-icon-box bg-danger-subtle text-danger">
+          <i class="bi bi-x-circle"></i>
+        </div>
+        <div>
+          <div class="metric-val text-danger" id="stat-skipped-tokens">{{ initial_stats.skipped_cancelled }}</div>
+          <div class="metric-lbl">Skipped / Cancelled</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Queue Operation Controls Bar -->
+  <div class="card card-custom p-3 mb-4 bg-white shadow-sm border-2">
+    <div class="row g-2 align-items-center">
+      
+      <!-- Counter Selector -->
+      <div class="col-lg-3 col-md-4">
+        <div class="input-group">
+          <span class="input-group-text bg-light text-muted small"><i class="bi bi-laptop"></i> Counter</span>
+          <select id="control-counter-select" class="form-select">
+            {% for c in counters %}
+            <option value="{{ c.id }}" {% if loop.first %}selected{% endif %}>{{ c.counter_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="col-lg-9 col-md-8 d-flex flex-wrap gap-2 justify-content-md-end">
+        
+        <!-- Call Next -->
+        <button id="btn-call-next" class="btn btn-primary-custom px-3">
+          <i class="bi bi-megaphone-fill me-1"></i> Call Next Token
+        </button>
+
+        <!-- Complete Active -->
+        <button id="btn-complete-active" class="btn btn-success px-3">
+          <i class="bi bi-check2 me-1"></i> Complete Current
+        </button>
+
+        <!-- Recall Active -->
+        <button id="btn-recall-active" class="btn btn-outline-warning px-3">
+          <i class="bi bi-arrow-repeat me-1"></i> Recall
+        </button>
+
+        <!-- Skip Active -->
+        <button id="btn-skip-active" class="btn btn-outline-secondary px-3">
+          <i class="bi bi-skip-forward me-1"></i> Skip
+        </button>
+
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Main Content: Customer Queue Table (Left) + Analytics & Logs (Right) -->
+  <div class="row g-4">
+    
+    <!-- Left Column: Customer Queue Table -->
+    <div class="col-xl-8">
+      <div class="card card-custom h-100 shadow-sm">
+        
+        <!-- Table Header & Filters -->
+        <div class="card-header bg-white p-3 border-bottom">
+          <div class="row g-2 align-items-center justify-content-between">
+            
+            <!-- Status Tabs -->
+            <div class="col-md-7">
+              <div class="btn-group btn-group-sm flex-wrap" role="group">
+                <button type="button" class="btn btn-outline-primary btn-status-filter active" data-status="all">All</button>
+                <button type="button" class="btn btn-outline-primary btn-status-filter" data-status="waiting">Waiting</button>
+                <button type="button" class="btn btn-outline-primary btn-status-filter" data-status="serving">Serving</button>
+                <button type="button" class="btn btn-outline-primary btn-status-filter" data-status="completed">Completed</button>
+                <button type="button" class="btn btn-outline-primary btn-status-filter" data-status="skipped">Skipped</button>
+                <button type="button" class="btn btn-outline-primary btn-status-filter" data-status="cancelled">Cancelled</button>
+              </div>
+            </div>
+
+            <!-- Search & Category Filters -->
+            <div class="col-md-5 d-flex gap-2">
+              <select id="filter-category-select" class="form-select form-select-sm">
+                <option value="all">All Categories</option>
+                {% for cat in categories %}
+                <option value="{{ cat.id }}">{{ cat.category_name }}</option>
+                {% endfor %}
+              </select>
+
+              <div class="input-group input-group-sm">
+                <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+                <input type="text" id="search-tokens-input" class="form-control" placeholder="Search token / name...">
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Table View -->
+        <div class="table-responsive">
+          <table class="table table-queue align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Token #</th>
+                <th>Customer Name</th>
+                <th>Department</th>
+                <th>Service Desk</th>
+                <th>Issued At</th>
+                <th>Status</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-tokens-table-body">
+              <!-- Dynamically populated via admin.js -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Table Footer -->
+        <div class="card-footer bg-white border-top p-3 d-flex justify-content-between align-items-center">
+          <small class="text-muted" id="filtered-token-count">Loading records...</small>
+          <small class="text-muted"><i class="bi bi-shield-check text-success me-1"></i> Real-time sync enabled</small>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Right Column: Visual Analytics & Performance Metrics -->
+    <div class="col-xl-4">
+      
+      <!-- Key Service Metrics -->
+      <div class="card card-custom p-3 mb-4 shadow-sm">
+        <h6 class="fw-bold text-dark mb-3">
+          <i class="bi bi-graph-up text-primary me-2"></i> Queue Performance
+        </h6>
+        <div class="row g-2 text-center">
+          <div class="col-6">
+            <div class="p-3 bg-light rounded-3">
+              <small class="text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Avg Wait Duration</small>
+              <div class="fs-3 fw-bold text-primary" id="stat-avg-wait">{{ initial_stats.avg_wait_minutes }}m</div>
+              <small class="text-muted">Arrival to Calling</small>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="p-3 bg-light rounded-3">
+              <small class="text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Avg Service Duration</small>
+              <div class="fs-3 fw-bold text-success" id="stat-avg-service">{{ initial_stats.avg_service_minutes }}m</div>
+              <small class="text-muted">Calling to Completion</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chart 1: Hourly Distribution -->
+      <div class="card card-custom p-3 mb-4 shadow-sm">
+        <h6 class="fw-bold text-dark mb-2">
+          <i class="bi bi-bar-chart text-primary me-2"></i> Hourly Token Volume
+        </h6>
+        <div style="height: 180px;">
+          <canvas id="hourlyActivityChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 2: Status Breakdown -->
+      <div class="card card-custom p-3 shadow-sm">
+        <h6 class="fw-bold text-dark mb-2">
+          <i class="bi bi-pie-chart text-primary me-2"></i> Status Distribution
+        </h6>
+        <div style="height: 180px;">
+          <canvas id="statusDistributionChart"></canvas>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
+
+<!-- ======================================================== -->
+<!-- MODAL 1: Issue Admin Walk-in Token                       -->
+<!-- ======================================================== -->
+<div class="modal fade" id="walkinTokenModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header bg-primary text-white">
+        <h5 class="modal-title fw-bold">
+          <i class="bi bi-plus-circle me-2"></i> Issue Walk-in Customer Token
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form id="admin-walkin-token-form">
+        <div class="modal-body p-4">
+          <div class="mb-3">
+            <label for="walkin_customer_name" class="form-label fw-semibold">Customer Full Name <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="walkin_customer_name" placeholder="e.g. Ramesh Kumar" required>
+          </div>
+          <div class="mb-3">
+            <label for="walkin_category_select" class="form-label fw-semibold">Service Department <span class="text-danger">*</span></label>
+            <select id="walkin_category_select" class="form-select" required>
+              {% for cat in categories %}
+              <option value="{{ cat.id }}">{{ cat.category_name }} ({{ cat.category_code }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-2">
+            <label for="walkin_phone" class="form-label fw-semibold">Contact Number <span class="text-muted fw-normal">(Optional)</span></label>
+            <input type="tel" class="form-control" id="walkin_phone" placeholder="e.g. 9876543210">
+          </div>
+        </div>
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" id="btn-submit-walkin" class="btn btn-primary-custom">
+            <i class="bi bi-ticket-perforated me-1"></i> Issue Token
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- MODAL 2: Token History Audit Trail                       -->
+<!-- ======================================================== -->
+<div class="modal fade" id="tokenHistoryModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header bg-dark text-white">
+        <h5 class="modal-title fw-bold">
+          <i class="bi bi-clock-history me-2"></i> Audit Trail: Token <span id="historyModalTokenNumber">—</span>
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-3">
+        <ul class="list-group list-group-flush" id="tokenHistoryTimeline">
+          <!-- Populated dynamically via admin.js -->
+        </ul>
+      </div>
+      <div class="modal-footer bg-light">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- MODAL 3: Confirm Reset Queue                             -->
+<!-- ======================================================== -->
+<div class="modal fade" id="resetQueueModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title fw-bold">
+          <i class="bi bi-exclamation-triangle-fill me-2"></i> Confirm Queue Reset
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-4 text-center">
+        <i class="bi bi-trash3 text-danger display-4 d-block mb-3"></i>
+        <h5 class="fw-bold">Are you sure you want to reset the queue?</h5>
+        <p class="text-muted small mb-0">
+          This will cancel all currently waiting and serving tokens for today. Historical audit records will be preserved for transparency.
+        </p>
+      </div>
+      <div class="modal-footer bg-light justify-content-center">
+        <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" id="btn-confirm-queue-reset" class="btn btn-danger px-4">
+          Yes, Reset Session Queue
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+{% endblock %}
+

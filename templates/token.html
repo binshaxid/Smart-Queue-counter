@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+
+{% block title %}Token Slip – {{ token.token_number if token else 'Not Found' }} | QueueFlow{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+
+  {% if error %}
+  <div class="alert alert-danger text-center max-w-md mx-auto my-5 p-4 shadow-sm">
+    <i class="bi bi-exclamation-triangle fs-1 d-block mb-2"></i>
+    <h4 class="fw-bold">Token Not Found</h4>
+    <p>{{ error }}</p>
+    <a href="{{ url_for('customer.index') }}" class="btn btn-outline-danger mt-2">
+      <i class="bi bi-arrow-left me-1"></i> Return to Customer Portal
+    </a>
+  </div>
+  {% else %}
+
+  <div class="row justify-content-center">
+    <div class="col-lg-6">
+      
+      <!-- Back Navigation (No Print) -->
+      <div class="d-flex justify-content-between align-items-center mb-3 no-print">
+        <a href="{{ url_for('customer.index') }}" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-arrow-left me-1"></i> Back to Portal
+        </a>
+        <button onclick="window.print()" class="btn btn-sm btn-primary-custom">
+          <i class="bi bi-printer me-1"></i> Print / Save PDF
+        </button>
+      </div>
+
+      <!-- Printable Token Slip Card -->
+      <div class="token-slip-card mb-4" id="printable-token-slip">
+        
+        <div class="token-slip-header">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="fw-bold text-primary font-monospace tracking-wide">
+              <i class="bi bi-layers-fill"></i> QUEUEFLOW
+            </span>
+            <span class="badge-status badge-{{ token.status }}">
+              {{ token.status|upper }}
+            </span>
+          </div>
+          <small class="text-muted d-block">Smart Queue &amp; Digital Token Management</small>
+        </div>
+
+        <small class="text-uppercase text-muted fw-bold letter-spacing-1">Token Number</small>
+        <div class="token-big-number">{{ token.token_number }}</div>
+        
+        <!-- Barcode simulation -->
+        <div class="barcode-sim"></div>
+        <small class="text-muted font-monospace d-block mb-3" style="font-size: 0.65rem;">* {{ token.token_number }} *</small>
+
+        <!-- Customer & Service Metadata -->
+        <div class="token-meta-grid">
+          <div class="token-meta-item">
+            <small>Customer Name</small>
+            <span>{{ token.customer_name }}</span>
+          </div>
+          <div class="token-meta-item">
+            <small>Department</small>
+            <span>{{ token.category_name }}</span>
+          </div>
+          <div class="token-meta-item">
+            <small>Service Desk</small>
+            <span>{{ token.counter_name or 'Assigned when called' }}</span>
+          </div>
+          <div class="token-meta-item">
+            <small>Issued At</small>
+            <span>{{ token.created_time or token.created_at }}</span>
+          </div>
+        </div>
+
+        <!-- Position & Waiting Summary -->
+        <div class="position-banner">
+          <div class="row align-items-center text-center">
+            <div class="col-6 border-end border-secondary">
+              <div class="text-uppercase small text-light opacity-75">Queue Position</div>
+              <div class="position-number">
+                {% if token.status == 'waiting' %}
+                  #{{ token.position or 1 }}
+                {% elif token.status == 'serving' %}
+                  Serving Now!
+                {% else %}
+                  —
+                {% endif %}
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="text-uppercase small text-light opacity-75">Estimated Wait</div>
+              <div class="position-number text-warning">
+                {% if token.status == 'waiting' %}
+                  ~{{ token.estimated_wait_time or 3 }}m
+                {% else %}
+                  0m
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Current Serving Comparison -->
+        <div class="d-flex justify-content-between align-items-center bg-light p-3 rounded-3 mb-4 text-start">
+          <div>
+            <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.7rem;">Currently Serving</small>
+            <strong class="fs-5 text-dark font-monospace">{{ current_serving }}</strong>
+          </div>
+          <div class="text-end">
+            <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.7rem;">Status</small>
+            <span class="badge bg-secondary">{{ token.status|title }}</span>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="text-center no-print">
+        <a href="{{ url_for('customer.index') }}" class="btn btn-link text-decoration-none text-muted">
+          Generate another token
+        </a>
+      </div>
+
+    </div>
+  </div>
+
+  {% endif %}
+
+</div>
+{% endblock %}
+

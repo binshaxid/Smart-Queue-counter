@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+
+{% block title %}Customer Portal – QueueFlow{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+
+  <div class="row g-4 justify-content-center">
+    
+    <!-- Left Column: Token Generation & Lookup -->
+    <div class="col-lg-6 no-print">
+      
+      <!-- Token Generation Card -->
+      <div class="card card-custom p-4 mb-4">
+        <div class="d-flex align-items-center gap-3 mb-3 pb-3 border-bottom">
+          <div class="bg-primary text-white rounded-3 p-2 px-3 fs-4">
+            <i class="bi bi-ticket-perforated-fill"></i>
+          </div>
+          <div>
+            <h4 class="mb-0 fw-bold">Request a Digital Token</h4>
+            <p class="text-muted small mb-0">Fill in your name and select a service counter</p>
+          </div>
+        </div>
+
+        <form id="token-generation-form">
+          <!-- Customer Name -->
+          <div class="mb-3">
+            <label for="customer_name" class="form-label fw-semibold">
+              Your Full Name <span class="text-danger">*</span>
+            </label>
+            <div class="input-group">
+              <span class="input-group-text bg-light"><i class="bi bi-person"></i></span>
+              <input type="text" class="form-control" id="customer_name" name="name" placeholder="e.g. Rahul Sharma" required autofocus>
+            </div>
+          </div>
+
+          <!-- Service Category Radio Options -->
+          <div class="mb-3">
+            <label class="form-label fw-semibold mb-2">
+              Select Service Department <span class="text-danger">*</span>
+            </label>
+            <div class="d-flex flex-column gap-2" id="category-selection-container">
+              {% for cat in categories %}
+              <label class="card card-custom p-3 cursor-pointer border d-flex flex-row align-items-center justify-content-between" style="cursor: pointer;">
+                <div class="d-flex align-items-center">
+                  <input class="form-check-input me-3" type="radio" name="category_id" value="{{ cat.id }}" {% if loop.first %}checked{% endif %} id="cat_{{ cat.id }}">
+                  <div>
+                    <span class="fw-bold d-block text-dark">{{ cat.category_name }}</span>
+                    <small class="text-muted">{{ cat.description }}</small>
+                  </div>
+                </div>
+                <span class="badge bg-light text-primary border">~{{ cat.avg_service_time_mins }}m avg</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+
+          <!-- Phone Number (Optional) -->
+          <div class="mb-4">
+            <label for="customer_phone" class="form-label fw-semibold">
+              Mobile Number <span class="text-muted fw-normal">(Optional, for notification)</span>
+            </label>
+            <div class="input-group">
+              <span class="input-group-text bg-light"><i class="bi bi-phone"></i></span>
+              <input type="tel" class="form-control" id="customer_phone" name="phone" placeholder="e.g. 9876543210">
+            </div>
+          </div>
+
+          <!-- Submit Button -->
+          <button type="submit" id="btn-generate-token" class="btn btn-primary-custom w-100 py-3 fs-5 shadow-sm">
+            <i class="bi bi-plus-circle me-2"></i> Generate Token Slip
+          </button>
+        </form>
+      </div>
+
+      <!-- Quick Track Existing Token Card -->
+      <div class="card card-custom p-4">
+        <h5 class="fw-bold mb-2 d-flex align-items-center">
+          <i class="bi bi-search me-2 text-primary"></i> Already Have a Token?
+        </h5>
+        <p class="text-muted small mb-3">Enter your token number to view your real-time queue position.</p>
+
+        <form id="token-lookup-form" class="row g-2">
+          <div class="col-8">
+            <input type="text" class="form-control text-uppercase font-monospace fw-bold" id="lookup_token_number" placeholder="e.g. Q003">
+          </div>
+          <div class="col-4">
+            <button type="submit" class="btn btn-outline-custom w-100">
+              <i class="bi bi-arrow-clockwise"></i> Track
+            </button>
+          </div>
+        </form>
+      </div>
+
+    </div>
+
+    <!-- Right Column: Live Digital Token Card -->
+    <div class="col-lg-6">
+      
+      <div id="token-card-wrapper" class="d-none">
+        
+        <!-- Live Notification Alert (Shown when Serving or Completed) -->
+        <div id="card-notification-banner" class="d-none"></div>
+
+        <!-- Token Slip Presentation Card -->
+        <div class="token-slip-card mb-4" id="printable-token-slip">
+          
+          <div class="token-slip-header">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="fw-bold text-primary font-monospace tracking-wide">
+                <i class="bi bi-layers-fill"></i> QUEUEFLOW
+              </span>
+              <span id="card-status-badge" class="badge-status badge-waiting">
+                Waiting in Queue
+              </span>
+            </div>
+            <small class="text-muted d-block">Smart Queue &amp; Digital Token Management</small>
+          </div>
+
+          <!-- Token Number in Large Text -->
+          <small class="text-uppercase text-muted fw-bold letter-spacing-1">Your Token Number</small>
+          <div class="token-big-number" id="card-token-number">Q000</div>
+          
+          <!-- Barcode simulation for print visual appeal -->
+          <div class="barcode-sim"></div>
+          <small class="text-muted font-monospace d-block mb-3" style="font-size: 0.65rem;">* DIGITAL SECURE TOKEN ID *</small>
+
+          <!-- Customer & Category Meta Grid -->
+          <div class="token-meta-grid">
+            <div class="token-meta-item">
+              <small>Customer Name</small>
+              <span id="card-customer-name">—</span>
+            </div>
+            <div class="token-meta-item">
+              <small>Service Department</small>
+              <span id="card-category-name">—</span>
+            </div>
+            <div class="token-meta-item">
+              <small>Service Desk</small>
+              <span id="card-assigned-counter">Assigned when called</span>
+            </div>
+            <div class="token-meta-item">
+              <small>Generated At</small>
+              <span id="card-issue-time">—</span>
+            </div>
+          </div>
+
+          <!-- Position & Waiting Summary Banner -->
+          <div class="position-banner">
+            <div class="row align-items-center text-center">
+              <div class="col-6 border-end border-secondary">
+                <div class="text-uppercase small text-light opacity-75">Queue Position</div>
+                <div class="position-number" id="card-position-val">#1</div>
+              </div>
+              <div class="col-6">
+                <div class="text-uppercase small text-light opacity-75">Estimated Wait</div>
+                <div class="position-number text-warning" id="card-wait-val">~5 mins</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Hall Status Indicators -->
+          <div class="d-flex justify-content-between align-items-center bg-light p-3 rounded-3 mb-4 text-start">
+            <div>
+              <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.7rem;">Currently Serving</small>
+              <strong class="fs-5 text-dark font-monospace" id="card-serving-val">None</strong>
+            </div>
+            <div class="text-end">
+              <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.7rem;">Next In Line</small>
+              <strong class="fs-5 text-dark font-monospace" id="card-next-val">None</strong>
+            </div>
+          </div>
+
+          <!-- Action Buttons (No Print) -->
+          <div class="d-flex gap-2 no-print">
+            <button type="button" id="btn-print-token" class="btn btn-outline-dark flex-grow-1">
+              <i class="bi bi-printer me-1"></i> Print / Save PDF Slip
+            </button>
+            <button type="button" id="btn-refresh-token" class="btn btn-outline-primary" title="Refresh Live Status">
+              <i class="bi bi-arrow-repeat"></i>
+            </button>
+          </div>
+
+        </div>
+
+        <!-- Instructions for Customer -->
+        <div class="alert alert-light border small text-muted no-print">
+          <i class="bi bi-info-circle text-primary me-2"></i>
+          <strong>Notice:</strong> Please watch the Public TV display monitor or listen for the voice announcement when your token number is called.
+        </div>
+
+      </div>
+
+      <!-- Placeholder before token is generated/looked up -->
+      <div id="token-card-empty-state" class="card card-custom p-5 text-center text-muted no-print">
+        <i class="bi bi-ticket-perforated fs-1 text-primary opacity-50 mb-3"></i>
+        <h5 class="fw-bold text-dark">No Active Token Selected</h5>
+        <p class="small mb-0">Fill out the form on the left or enter a token number to view your digital token slip and live queue position.</p>
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/customer.js') }}"></script>
+{% endblock %}
+
